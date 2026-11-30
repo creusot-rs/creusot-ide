@@ -4,11 +4,13 @@ import child_process from "child_process";
 import process, { env } from "process";
 import path from "path";
 import os from "os";
+import fs from "fs";
 
 import {
   LanguageClient,
   LanguageClientOptions,
   Executable,
+  State,
 } from "vscode-languageclient/node";
 
 // Default install location of Creusot
@@ -106,7 +108,9 @@ function creusotVersionAtLeast(major: number, minor: number, fix: number): boole
   return major < version[0] || major == version[0] && (minor < version[1] || minor == version[1] && (fix < version[2] || fix == version[2]))
 }
 
-function startServer(context): LanguageClient {
+// The server may be missing (Creusot not installed) or broken: don't show error
+// notifications for that, only a status bar item pointing to the output channel.
+function startServer(context: ExtensionContext): { client: LanguageClient, start: () => Promise<void> } {
   const outputChannel = vscode.window.createOutputChannel("Creusot IDE");
   const traceOutputChannel = vscode.window.createOutputChannel("Creusot IDE Trace");
   const clientOptions: LanguageClientOptions = {
@@ -116,8 +120,44 @@ function startServer(context): LanguageClient {
     synchronize: {},
   };
   const client = new LanguageClient("creusot-ide", "Creusot IDE", getServerExecutable(context), clientOptions);
-  client.start();
-  return client;
+
+  const statusItem = window.createStatusBarItem(vscode.StatusBarAlignment.Left);
+  statusItem.text = "$(warning) Creusot IDE";
+  statusItem.tooltip = "The Creusot language server failed to start. Click to see the output.";
+  statusItem.command = "creusot.showOutput";
+  context.subscriptions.push(statusItem);
+  registerCommand(context, "creusot.showOutput", () => outputChannel.show(true));
+  context.subscriptions.push(client.onDidChangeState((e) => {
+    if (e.newState === State.Running) {
+      statusItem.hide();
+    }
+  }));
+
+  const start = async () => {
+    const lspPath = getLspPath();
+    try {
+      // A bare command name is looked up in PATH: let the client handle it.
+      if (path.basename(lspPath) !== lspPath) {
+        fs.accessSync(lspPath, fs.constants.X_OK);
+      }
+    } catch {
+      // Starting the client would fail with an error notification.
+      outputChannel.appendLine(`Creusot language server not found: ${lspPath}`);
+      statusItem.show();
+      return;
+    }
+    try {
+      if (client.needsStop()) {
+        await client.restart();
+      } else {
+        await client.start();
+      }
+    } catch {
+      statusItem.show();
+    }
+  };
+  start();
+  return { client, start };
 }
 
 type RawPosition = { line: number, character: number }
@@ -274,7 +314,7 @@ export function activate(context: ExtensionContext) {
     const exec = await vscode.tasks.executeTask(creusotProve)
   })
 
-  const client = startServer(context);
+  const { client, start } = startServer(context);
 
   /* Virtual document to show Why3 proof context */
   const why3Scheme = 'why3';
@@ -295,6 +335,6 @@ export function activate(context: ExtensionContext) {
   })
 
   registerCommand(context, "creusot.restart", async () => {
-    await client.restart();
+    await start();
   })
 }
