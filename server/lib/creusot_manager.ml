@@ -362,7 +362,7 @@ let guess_crate_dir (file : string) : (string * string * string) option =
 
 let add_orphan_proof_json src =
   let path = file_name_of_source src in
-  let coma = Filename.dirname path ^ ".coma" in
+  let coma = Why3findUtil.coma_of_proof_file path in
   try
     let theories = read_proof_json ~coma src in
     theories |> List.iter (fun theory ->
@@ -374,7 +374,7 @@ let add_orphan_proof_json src =
 
 let add_top_proof_json src =
   let path = file_name_of_source src in
-  let coma = Filename.dirname path ^ ".coma" in
+  let coma = Why3findUtil.coma_of_proof_file path in
   try
     let theories = read_proof_json ~coma src in
     theories |> List.iter (fun theory ->
@@ -436,9 +436,8 @@ let lookup_revdeps = Hashtbl.find_opt revdeps
 
 let get_revdep uri =
   let path = DocumentUri.to_path uri in
-  let open Filename in
-  if basename path = "proof.json" then
-    lookup_revdeps (dirname path ^ ".coma")
+  if Why3findUtil.is_proof_file path then
+    lookup_revdeps (Why3findUtil.coma_of_proof_file path)
   else
     lookup_revdeps path
 
@@ -525,7 +524,7 @@ let initialize root =
   let (/) = Filename.concat in
   let target_dir = root / "verif" in
   let crates = try Sys.readdir target_dir with _ -> [||] in
-  crates |> Array.iter @@ fun crate_dir ->
+  (crates |> Array.iter @@ fun crate_dir ->
     try
       let crate, crate_type = split_last '_' crate_dir in
       let target_crate_dir = target_dir / crate_dir in
@@ -542,6 +541,12 @@ let initialize root =
       in
       List.iter read files
     with Not_found -> ()
+  );
+  let proofs_dir = root / Why3findUtil.proofs_dir in
+  let proof_files = try Sys.readdir proofs_dir with _ -> [||] in
+  proof_files |> Array.iter @@ fun file ->
+    if Filename.check_suffix file ".json" then
+      add_top_proof_json (File (proofs_dir / file))
 
 type language = Rust | Coma | ProofJson | Unknown
 
@@ -549,7 +554,7 @@ let guess_language path =
   let open Filename in
   if check_suffix path ".rs" then Rust
   else if check_suffix path ".coma" then Coma
-  else if basename path = "proof.json" then ProofJson
+  else if Why3findUtil.is_proof_file path then ProofJson
   else Unknown
 
 let contains_string needle haystack =
@@ -581,7 +586,7 @@ let add_file ~get_proof_info src =
     )
   | Coma -> add_coma_file src; add_coma2 (file_name_of_source src)
   | ProofJson ->
-    let rs = Filename.dirname path ^ ".rs" in
+    let rs = Filename.chop_suffix (Why3findUtil.coma_of_proof_file path) ".coma" ^ ".rs" in
     (* Also hack for creusot *)
     if Sys.file_exists rs then (
       declare_orphan rs;
@@ -600,7 +605,7 @@ let uri_to_file uri =
   let path = DocumentUri.to_path uri in
   if Filename.check_suffix path ".rs" then Some (Rust path)
   else if Filename.check_suffix path ".coma" then Some (Coma path)
-  else if Filename.basename path = "proof.json" then Some (ProofJson path)
+  else if Why3findUtil.is_proof_file path then Some (ProofJson path)
   else None
 
 let refresh ~get_proof_info = function
@@ -625,5 +630,5 @@ let get_notify_changes = function
   | Rust rust_file -> [DocumentUri.of_path rust_file]
   | Coma coma_file -> Option.to_list (Option.map DocumentUri.of_path (Why3findUtil.get_rust_source ~coma_file))
   | ProofJson proof_json_file ->
-    let coma_file = Filename.(dirname proof_json_file ^ ".coma") in
+    let coma_file = Why3findUtil.coma_of_proof_file proof_json_file in
     Option.to_list (Option.map DocumentUri.of_path (Why3findUtil.get_rust_source ~coma_file))

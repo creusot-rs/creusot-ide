@@ -38,10 +38,17 @@ open ProofPath
 val parse_json : coma:string -> (theory -> unit) -> Jsonm.decoder -> unit
 val read_proof_json : coma:string -> source -> theory list
 
-val get_env : unit -> Why3find.Project.env
-val get_test_env : unit -> Why3find.Project.env
-val get_goal : Why3find.Project.env -> ProofPath.qualified_goal -> string option
-val get_goal_loc : Why3find.Project.env -> ProofPath.qualified_goal -> Why3.Loc.position option
+(** Proof files: [<root>/why3find.proofs/<dotted.path>.json] (why3find >= Creusot 0.16),
+    or legacy [<coma stem>/proof.json]. *)
+val is_proof_file : string -> bool
+val proof_file_of_coma : string -> string
+val coma_of_proof_file : string -> string
+val proofs_dir : string
+
+val get_env : unit -> Why3find.Project.t
+val get_test_env : unit -> Why3find.Project.t
+val get_goal : Why3find.Project.t -> ProofPath.qualified_goal -> string option
+val get_goal_loc : Why3find.Project.t -> ProofPath.qualified_goal -> Why3.Loc.position option
 
 val loc_to_range : Why3.Loc.position -> Range.t
 
@@ -72,8 +79,8 @@ module ProofInfo : sig
   val up_to_date : t -> bool
 end
 
-val get_proof_info : Why3find.Project.env -> proof_file:string -> coma_file:string -> ProofInfo.t
-val create_proof_info : Why3find.Project.env -> proof_file:string -> coma_file:string -> unit
+val get_proof_info : Why3find.Project.t -> proof_file:string -> coma_file:string -> ProofInfo.t
+val create_proof_info : Why3find.Project.t -> proof_file:string -> coma_file:string -> unit
 val register_proof_info : coma_file:string -> ProofInfo.t option -> unit
 val get_diagnostics : rust_file:string -> Diagnostic.t list
 val get_lenses : rust_file:string -> CodeLens.t list

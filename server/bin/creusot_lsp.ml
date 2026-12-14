@@ -57,7 +57,7 @@ let exec_show_task goal =
   | exception e -> Printexc.to_string e
 
 let run_why3 proof_file =
-  let coma_file = Filename.(dirname proof_file ^ ".coma") in
+  let coma_file = Why3findUtil.coma_of_proof_file proof_file in
   if Sys.file_exists coma_file then (
     let output = proof_info_path ~proof_file in
     mkdir_parents (Filename.dirname output);
@@ -124,7 +124,10 @@ class lsp_server =
               "watchers", `List [
                 `Assoc [
                   "globPattern", `String "**/{why3session.xml,proof.json,*.coma,*.rs}";
-                ]
+                ];
+                `Assoc [
+                  "globPattern", `String "**/why3find.proofs/*.json";
+                ];
               ]
             ])
           () in
@@ -191,7 +194,7 @@ class lsp_server =
 
     method! on_req_inlay_hint ~notify_back:_ ~id:_ ~uri ~range:_ () =
       let path = DocumentUri.to_path uri in
-      if Filename.basename path = "proof.json" then
+      if Why3findUtil.is_proof_file path then
         let hints = Creusot_manager.get_proof_json_inlay_hints path in
         return (Some hints)
       else return None
@@ -251,10 +254,28 @@ let args () =
   )
 
 let () =
+  (* Same lookup as cargo-creusot (Rust `directories` crate, ProjectDirs "creusot"/"creusot"):
+     $CREUSOT_DATA_HOME, else $XDG_DATA_HOME/creusot or ~/.local/share/creusot on Linux,
+     ~/Library/Application Support/creusot.creusot on macOS. *)
   let data_dir = match Sys.getenv_opt "CREUSOT_DATA_HOME" with
     | Some dir -> dir
-    | None -> Filename.concat (Sys.getenv "HOME") ".local/share/creusot"
-  in Unix.putenv "DUNE_DIR_LOCATIONS" ("why3find:lib:" ^ data_dir ^ "/share/why3find");
+    | None ->
+      let (/) = Filename.concat in
+      let home = Sys.getenv "HOME" in
+      let candidates =
+        (match Sys.getenv_opt "XDG_DATA_HOME" with Some d -> [d / "creusot"] | None -> []) @
+        [ home / ".local/share/creusot";
+          home / "Library/Application Support/creusot.creusot" ] in
+      match List.find_opt (fun d -> Sys.file_exists (d / "share/why3find")) candidates with
+      | Some dir -> dir
+      | None -> List.hd candidates
+  in
+  (* dune-site reads DUNE_DIR_LOCATIONS in a module initializer, before this code runs,
+     so setting it only affects child processes. Re-exec once so this process sees it too. *)
+  if Sys.getenv_opt "DUNE_DIR_LOCATIONS" = None then (
+    Unix.putenv "DUNE_DIR_LOCATIONS" ("why3find:lib:" ^ data_dir ^ "/share/why3find");
+    Unix.execv Sys.executable_name Sys.argv
+  );
 
   match args () with
   | Server -> run_server ()
