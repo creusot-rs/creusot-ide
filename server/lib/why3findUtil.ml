@@ -233,15 +233,46 @@ let read_proof_json ~coma source : theory list =
   let decoder = Jsonm.decoder source in
   parse_json_list ~coma decoder
 
-(* Why3.Whyconf.load_plugins can only be called once.
-   Hope that it doesn't depend on the loadpath which is going to vary. *)
-let load_plugins =
-  let once = ref true in
-  fun env ->
-    if !once then (
-      once := false;
-      Why3.Whyconf.load_plugins @@ Why3.Whyconf.get_main env.Why3find.Project.why3.config
-    )
+(* Proof file locations.
+
+   Since why3find 1.x (Creusot >= 0.16), proofs for [<root>/a/b/c.coma] are stored in
+   [<root>/why3find.proofs/a.b.c.json], where [<root>] is the directory containing
+   [why3find.json]. Older versions stored them in [<root>/a/b/c/proof.json].
+   Both layouts are recognized; the legacy one is used only if it exists and the new one does not
+   (the same rule as [Why3find.Proofs.filename ~move:false]). *)
+
+let proofs_dir = "why3find.proofs"
+
+let absolute file =
+  if Filename.is_relative file then Filename.concat (Sys.getcwd ()) file else file
+
+let project_root file =
+  let file = absolute file in
+  match Config.root_for file with
+  | Some root -> root
+  | None -> Sys.getcwd ()
+
+let is_legacy_proof_file path = Filename.basename path = "proof.json"
+
+let is_proof_file path =
+  is_legacy_proof_file path ||
+  (Filename.check_suffix path ".json" && Filename.basename (Filename.dirname path) = proofs_dir)
+
+let proof_file_of_coma coma_file =
+  let file = absolute coma_file in
+  let root = project_root file in
+  let path, _ = Wutil.filepath ~root ~file in
+  Proofs.filename ~move:false ~root ~path ~file ()
+
+(* Inverse of [proof_file_of_coma]. Assumes that directory and file names under the project root
+   contain no '.', which holds for Creusot output ([verif/<crate>_<kind>/<module>/<fn>.coma]). *)
+let coma_of_proof_file proof_file =
+  if is_legacy_proof_file proof_file then
+    Filename.dirname proof_file ^ ".coma"
+  else
+    let root = Filename.dirname (Filename.dirname proof_file) in
+    let stem = Filename.chop_suffix (Filename.basename proof_file) ".json" in
+    Filename.concat root (String.concat Filename.dir_sep (String.split_on_char '.' stem) ^ ".coma")
 
 let load_config ?(root = ".") ?(warn = true) =
   let lazy_config = lazy (
@@ -265,17 +296,13 @@ let load_config ?(root = ".") ?(warn = true) =
 
 let get_env () =
   let config = load_config () in
-  let env = Why3find.Project.create ~config () in
-  load_plugins env;
-  env
+  Why3find.Project.create ~config ()
 
 (* Hack for the test suite. get_env must not have been called. *)
 let get_test_env () =
   let root = "../testdata" in
   let config = load_config ~root ~warn:false () in
-  let env = Why3find.Project.create ~root ~config () in
-  load_plugins env;
-  env
+  Why3find.Project.create ~root ~config ()
 
 let rec path_goal_ theory (e : Why3.Env.env) (g : Session.goal) (q : ProofPath.tactic_path) breadcrumbs : Session.goal option =
   let (let+) = Option.bind in
@@ -298,16 +325,15 @@ let warn_if_none msg x = (match x with
   | None -> log Warning "%s" msg
   | Some _ -> ()); x
 
-let for_goal (env : Why3find.Project.env) (q : qualified_goal) (f : Session.goal -> 'a option) : 'a option =
+let for_goal (env : Why3find.Project.t) (q : qualified_goal) (f : Session.goal -> 'a option) : 'a option =
   try
     let file = q.file in
     let (let+) = Option.bind in
-    let theories, format = Wutil.load_theories env.why3.env file in
-    let dir, _lib = Wutil.filepath file in
-    let s = Why3find.Session.create ~dir ~file ~format theories in
+    let theories, format = Wutil.load_theories env.env file in
+    let s = Why3find.Session.create ~file ~format theories in
     let+ theory = List.find_opt (fun t -> Session.thy_name t = q.theory) (Session.theories s) |> warn_if_none (Printf.sprintf "theory %s not found" q.theory) in
     let+ goal = List.find_opt (fun g -> Session.name g = q.goal_info.vc) (Session.split theory) |> warn_if_none (Printf.sprintf "vc %s not found" q.goal_info.vc) in
-    let+ goal = path_goal ~theory:(Session.thy_name theory) env.why3.env goal q.goal_info.tactics in
+    let+ goal = path_goal ~theory:(Session.thy_name theory) env.env goal q.goal_info.tactics in
     f goal
   with e -> log Error "get_goal: Failed to load why3: %s" (Printexc.to_string e); None
 
@@ -348,13 +374,12 @@ let rec get_goal_ (env : Why3.Env.env) (goal : Session.goal) : Why3Session.goal 
       | Some goals -> List.map (get_goal_ env) goals
   }
 
-let get_session (env : Why3find.Project.env) (coma_file : string) : Why3Session.theory list =
+let get_session (env : Why3find.Project.t) (coma_file : string) : Why3Session.theory list =
   let open Why3Session in
-  let theories, format = Wutil.load_theories env.why3.env coma_file in
-  let dir, _lib = Wutil.filepath coma_file in
-  let s = Why3find.Session.create ~dir ~file:coma_file ~format theories in
+  let theories, format = Wutil.load_theories env.env coma_file in
+  let s = Why3find.Session.create ~file:coma_file ~format theories in
   Session.theories s |> List.map (fun theory -> { theory; theory_children = fun () ->
-    Session.split theory |> List.map (fun g -> get_goal_ env.why3.env g) })
+    Session.split theory |> List.map (fun g -> get_goal_ env.env g) })
 
 (**)
 
@@ -591,7 +616,7 @@ let register_proof_info ~coma_file = function
   | None ->
     Hashtbl.remove proof_info coma_file
 
-let create_proof_info (env : Why3find.Project.env) ~proof_file ~coma_file =
+let create_proof_info (env : Why3find.Project.t) ~proof_file ~coma_file =
   log Debug "create_proof_info %s" coma_file;
   register_proof_info ~coma_file
     (match get_proof_info env ~proof_file ~coma_file with
@@ -715,8 +740,7 @@ let refresh_info ~get_proof_info ~rust_file : unit =
   | Some coma_files ->
     let bad_coma_files = ref [] in
     coma_files |> Hashtbl.iter (fun coma_file () ->
-      let (/) = Filename.concat in
-      let proof_file = Filename.chop_extension coma_file / "proof.json" in
+      let proof_file = proof_file_of_coma coma_file in
       if Sys.file_exists coma_file then
         register_proof_info ~coma_file (get_proof_info ~proof_file)
       else

@@ -96,6 +96,9 @@
         "id": "why3proof",
         "filenames": [
           "proof.json"
+        ],
+        "filenamePatterns": [
+          "**/why3find.proofs/*.json"
         ]
       },
       {

@@ -57,7 +57,7 @@ let exec_show_task goal =
   | exception e -> Printexc.to_string e
 
 let run_why3 proof_file =
-  let coma_file = Filename.(dirname proof_file ^ ".coma") in
+  let coma_file = Why3findUtil.coma_of_proof_file proof_file in
   if Sys.file_exists coma_file then (
     let output = proof_info_path ~proof_file in
     mkdir_parents (Filename.dirname output);
@@ -124,7 +124,10 @@ class lsp_server =
               "watchers", `List [
                 `Assoc [
                   "globPattern", `String "**/{why3session.xml,proof.json,*.coma,*.rs}";
-                ]
+                ];
+                `Assoc [
+                  "globPattern", `String "**/why3find.proofs/*.json";
+                ];
               ]
             ])
           () in
@@ -191,7 +194,7 @@ class lsp_server =
 
     method! on_req_inlay_hint ~notify_back:_ ~id:_ ~uri ~range:_ () =
       let path = DocumentUri.to_path uri in
-      if Filename.basename path = "proof.json" then
+      if Why3findUtil.is_proof_file path then
         let hints = Creusot_manager.get_proof_json_inlay_hints path in
         return (Some hints)
       else return None
