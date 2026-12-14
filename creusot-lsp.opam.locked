@@ -91,8 +91,8 @@ depends: [
   "trace" {= "0.12"}
   "uri" {= "4.4.0"}
   "uutf" {= "1.0.4"}
-  "why3" {= "git-c369bc4c"}
-  "why3find" {= "git-0f054b93"}
+  "why3" {= "git-05bf4ddf"}
+  "why3find" {= "git-89dd8721"}
   "xmlm" {= "1.4.0"}
   "yojson" {= "2.2.2"}
   "zarith" {= "1.14"}
@@ -113,11 +113,11 @@ build: [
 ]
 pin-depends: [
   [
-  "why3.git-c369bc4c"
-  "git+https://gitlab.inria.fr/why3/why3.git#c369bc4cdc22d1e714255bb3675a2ce6b7242f19"
+  "why3.git-05bf4ddf"
+  "git+https://gitlab.inria.fr/why3/why3.git#05bf4ddf55cb3042f34c3bc0ed3aff56a226978a"
 ]
   [
-  "why3find.git-0f054b93"
-  "git+https://github.com/creusot-rs/why3find.git#0f054b93c86ac7ba20bca7df5d1563a9a4434a30"
+  "why3find.git-89dd8721"
+  "git+https://github.com/creusot-rs/why3find.git#89dd8721fb9de7fea5d00e58ebdabdc75a8235b8"
 ]
 ]
