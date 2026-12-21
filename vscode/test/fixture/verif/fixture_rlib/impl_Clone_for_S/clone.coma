@@ -1,0 +1,3 @@
+(* #"src/lib.rs" 8 4 8 26 *)
+
+(* <S as std::clone::Clone> *)

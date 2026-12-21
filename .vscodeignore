@@ -13,3 +13,5 @@ creusot-lsp.opam.locked
 .github/
 .vscode/
 _build/
+vscode/test/
+.vscode-test/
