@@ -21,9 +21,14 @@ impl_subject0:
 | t=ty EOF { Inherent t }
 
 (* https://doc.rust-lang.org/stable/reference/items/implementations.html *)
+(* [generic_params] is not made optional with [?]: that would force choosing between generics
+   and a type starting with '<' (<T as Tr>::X) when seeing '<'. The choice is made
+   after the first parameter like rustc does: impl<T> ... vs. impl <T as Tr>::X *)
 impl_subject1:
-| generic_params? trait=ty FOR t=ty where_clause EOF { Trait (trait, t) }
-| generic_params? t=ty where_clause EOF { Inherent t }
+| generic_params trait=ty FOR t=ty where_clause EOF { Trait (trait, t) }
+| trait=ty FOR t=ty where_clause EOF { Trait (trait, t) }
+| generic_params t=ty where_clause EOF { Inherent t }
+| t=ty where_clause EOF { Inherent t }
 
 ty0:
 | ty EOF { $1 }
@@ -87,8 +92,11 @@ for_lifetimes:
 generic_params:
 | LANGLE separated_trailing(COMMA, generic_param) RANGLE { () }
 
+(* Not [outer_attribute* param]: an empty attribute list would have to be reduced before
+   seeing whether '<' IDENT starts generic parameters or a type (see [impl_subject1]). *)
 generic_param:
-| outer_attribute* param { () }
+| param { () }
+| outer_attribute+ param { () }
 
 param:
 | lifetime_param | type_param | const_param { () }

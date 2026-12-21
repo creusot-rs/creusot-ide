@@ -214,6 +214,20 @@ fn top() {}
     top::M [] 9:3-9:6
     |}]
 
+let%expect_test "rust: impl headers" =
+  print_rust_names {rust|
+impl<T: Clone + ?Sized, 'a, const N: usize> Tr<'a> for S<T> where T: Copy { fn a() {} }
+impl<T> S<T> { fn b() {} }
+impl <T as Iterator>::Item { fn c() {} }
+impl<T> Tr for <T as Iterator>::Item { fn d() {} }
+|rust};
+  [%expect {|
+    impl{<S<T> as Tr<'a>>}::a::M [] 2:79-2:80
+    impl{S<T>}::b::M [] 3:18-3:19
+    impl{<T as Iterator>::Item}::c::M [] 4:32-4:33
+    impl{<<T as Iterator>::Item as Tr>}::d::M [] 5:42-5:43
+    |}]
+
 let%expect_test "rust: attributes" =
   print_rust_names {rust|
 #[requires(x > 0)]

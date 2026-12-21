@@ -103,6 +103,7 @@ and rust_impl_start = parse
     | _ { rust_impl_start lexbuf }
 
 and rust_lexer end_flag = parse
+    | "as" { AS }
     | "for" { FOR }
     | "where" { WHERE }
     | "const" { CONST }
