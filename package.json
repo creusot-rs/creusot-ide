@@ -146,8 +146,8 @@
     "build": "npm run build-base -- --sourcemap",
     "watch": "npm run build-base -- --sourcemap --watch",
     "test-compile": "tsc -p ./",
-    "lint": "prettier --check . && eslint . --ext .ts,.tsx",
-    "fix": "prettier --write . && eslint . --ext .ts,.tsx --fix",
+    "lint": "eslint .",
+    "fix": "eslint . --fix",
     "build-tests": "esbuild vscode/test/runTest.ts vscode/test/suite/*.ts --outdir=out/test --format=cjs --platform=node --sourcemap",
     "test": "npm run build && npm run build-tests && node out/test/runTest.js"
   },
@@ -166,7 +166,6 @@
     "js-yaml": "^5.6.1",
     "mocha": "^12.0.3",
     "ovsx": "^1.5.0",
-    "prettier": "^3.10.3",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.76.0"
   }

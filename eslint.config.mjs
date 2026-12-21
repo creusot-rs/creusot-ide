@@ -1,4 +1,4 @@
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, URL } from "node:url";
 import { defineConfig, includeIgnoreFile } from "eslint/config";
 import eslint from "@eslint/js";
 import tseslint from "typescript-eslint";
