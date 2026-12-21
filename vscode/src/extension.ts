@@ -47,7 +47,7 @@ function getLspPath(): string {
   return lspPath === "" ? getDefaultLSPPath() : lspPath;
 }
 
-function getServerExecutable(context): Executable {
+function getServerExecutable(context: ExtensionContext): Executable {
   const exe: Executable = { command: getLspPath() };
   if (creusotDebug()) {
     exe.args = ["--debug"];
@@ -109,8 +109,8 @@ function creusotVersionAtLeast(major: number, minor: number, fix: number): boole
 }
 
 function startServer(context: ExtensionContext): { client: LanguageClient, start: (explicit?: boolean) => Promise<void> } {
-  const outputChannel = vscode.window.createOutputChannel("Creusot IDE");
-  const traceOutputChannel = vscode.window.createOutputChannel("Creusot IDE Trace");
+  const outputChannel = vscode.window.createOutputChannel("Creusot IDE", { log: true });
+  const traceOutputChannel = vscode.window.createOutputChannel("Creusot IDE Trace", { log: true });
   const clientOptions: LanguageClientOptions = {
     outputChannel,
     traceOutputChannel,
