@@ -6,6 +6,9 @@ type source =
 
 val file_name_of_source : source -> string
 
+(** Range from 1-based lines and 0-based columns (Why3 and Creusot locations). *)
+val range_of_loc : int -> int -> int -> int -> Range.t
+
 module Lex : sig
   val new_line : Lexing.lexbuf -> unit
   val line_incs : Lexing.lexbuf -> unit
