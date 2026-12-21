@@ -29,8 +29,8 @@ let exec_self ~cmd file =
 
 let get_current_proof_info ~info_file =
   try
-    let info = Why3findUtil.ProofInfo.of_file info_file in
-    if Why3findUtil.ProofInfo.up_to_date info then
+    let info = Proof_info.of_file info_file in
+    if Proof_info.up_to_date info then
       Some info
     else
       None
@@ -45,7 +45,7 @@ let get_proof_info ~proof_file =
     | None ->
       let status, msg = exec_self ~cmd:"why3" proof_file in
       match status with
-      | Unix.WEXITED 0 -> Some (Why3findUtil.ProofInfo.of_file info_file)
+      | Unix.WEXITED 0 -> Some (Proof_info.of_file info_file)
       | Unix.WEXITED _ -> Stdlib.failwith msg
       | _ -> Stdlib.failwith "Interrupted"
   with
@@ -57,19 +57,19 @@ let exec_show_task goal =
   | exception e -> Printexc.to_string e
 
 let run_why3 proof_file =
-  let coma_file = Why3findUtil.coma_of_proof_file proof_file in
+  let coma_file = Proof_files.coma_of_proof_file proof_file in
   if Sys.file_exists coma_file then (
     let output = proof_info_path ~proof_file in
     mkdir_parents (Filename.dirname output);
-    let info = Why3findUtil.get_proof_info (Why3findUtil.get_env ()) ~proof_file ~coma_file in
-    Why3findUtil.ProofInfo.to_file output info
+    let info = Proof_info.compute (Why3_env.get_env ()) ~proof_file ~coma_file in
+    Proof_info.to_file output info
   )
 
 let show_task req =
-  let output = match Why3findUtil.decode_subgoal req with
+  let output = match Proof_path.decode_subgoal req with
     | exception Failure _ -> "Invalid goal (please report to https://github.com/creusot-rs/creusot-ide/issues)\n" ^ req
     | goal ->
-      match Why3findUtil.get_goal (Why3findUtil.get_env ()) goal with
+      match Why3_env.get_goal (Why3_env.get_env ()) goal with
       | None -> "No goal found (perhaps the proofs are out of date)"
       | Some goal -> goal
   in
@@ -194,7 +194,7 @@ class lsp_server =
 
     method! on_req_inlay_hint ~notify_back:_ ~id:_ ~uri ~range:_ () =
       let path = DocumentUri.to_path uri in
-      if Why3findUtil.is_proof_file path then
+      if Proof_files.is_proof_file path then
         let hints = Creusot_manager.get_proof_json_inlay_hints path in
         return (Some hints)
       else return None

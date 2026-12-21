@@ -7,6 +7,11 @@ type source =
 let file_name_of_source = function
   | File file | String (file, _) -> file
 
+let range_of_loc l1 c1 l2 c2 =
+  Range.create
+    ~start:(Position.create ~line:(l1 - 1) ~character:c1)
+    ~end_:(Position.create ~line:(l2 - 1) ~character:c2)
+
 module Lex = struct
   (* When we just started a new line *)
   let new_line lexbuf =

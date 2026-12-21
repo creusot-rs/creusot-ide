@@ -26,8 +26,7 @@ let%expect_test _ =
   [%expect {| impl{Node<K>}::f::M |}]
 
 let%expect_test _ =
-  let open Why3findUtil in
-  let open ProofPath in
+  let open Proof_path in
   let json = {json|
     { "profile": {"prover": "z3", "size": 33, "time": 0.5},
       "proofs": {
@@ -39,7 +38,7 @@ let%expect_test _ =
           null]}}
       }
     }|json} in
-  let theories = read_proof_json ~coma:"a.coma" (String ("proof.json", json)) in
+  let theories = Proof_json.read ~coma:"a.coma" (String ("proof.json", json)) in
   theories |> List.iter (fun theory ->
     Format.printf "%s:%s\n" theory.file theory.theory;
     theory.goal_info |> List.iter (fun { goal; _ } -> Format.printf "  %a\n" pp_goal goal));
@@ -65,9 +64,8 @@ let assert_equal pp x y =
     failwith "assert_equal failed")
 
 let%test_unit "get_goal_loc" =
-  let open Why3findUtil in
-  let open ProofPath in
-  let env = get_test_env () in
+  let open Proof_path in
+  let env = Why3_env.get_test_env () in
   let goal i = {
     file = "../testdata/sum.coma";
     theory = "Coma";
@@ -96,15 +94,14 @@ let%test_unit "get_goal_loc" =
     Some (p "../testdata/sum.coma" 172 101 172 106);
   |] in
   for i = 0 to Array.length expected - 1 do
-    let loc = get_goal_loc env (goal i) in
+    let loc = Why3_env.get_goal_loc env (goal i) in
     assert_equal (Format.pp_print_option pp_range) expected.(i) loc
   done
 
 let%test_unit "proof_info" =
-  let open Why3findUtil in
-  let env = get_test_env () in
-  let info = get_proof_info env ~proof_file:"../testdata/sum/proof.json" ~coma_file:"../testdata/sum.coma" in
-  let open ProofInfo in
+  let env = Why3_env.get_test_env () in
+  let info = Proof_info.compute env ~proof_file:"../testdata/sum/proof.json" ~coma_file:"../testdata/sum.coma" in
+  let open Proof_info in
   let expected = [
     "new 'start' type invariant";
     "new 'end' type invariant";
@@ -123,7 +120,7 @@ let%test_unit "proof_info" =
   assert_equal pp_list expected actual
 
 let%expect_test "proof file paths" =
-  let open Why3findUtil in
+  let open Proof_files in
   let show p = print_endline (Filename.basename (Filename.dirname p) ^ "/" ^ Filename.basename p) in
   (* New layout (why3find, Creusot >= 0.16) *)
   print_endline (coma_of_proof_file "/r/why3find.proofs/verif.crate_rlib.m.f.json");
