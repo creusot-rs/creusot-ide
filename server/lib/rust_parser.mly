@@ -114,7 +114,7 @@ qualified_path_in_type:
 | t=qualified_path_type COLONCOLON ts=separated_list(COLONCOLON, IDENT) { QualifiedPath (t, ts) }
 
 qualified_path_type:
-| LANGLE t=qualid p=preceded(AS, qualid) RANGLE { QualifiedPathType (Const t, Some (Const p)) }
+| LANGLE t=ty AS p=ty RANGLE { QualifiedPathType (t, Some p) }
 
 (* https://doc.rust-lang.org/stable/reference/paths.html#paths-in-types *)
 type_path:

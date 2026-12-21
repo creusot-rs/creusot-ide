@@ -1,5 +1,5 @@
 // End-to-end tests: VS Code -> extension -> creusot-lsp, checked through VS Code's
-// provider commands (what the editor itself calls to render links).
+// provider commands (what the editor itself calls to render code lenses and links).
 // The workspace is vscode/test/fixture.
 
 import * as assert from "assert";
@@ -41,6 +41,28 @@ suite("Creusot IDE", () => {
   test("extension is active", () => {
     assert.strictEqual(vscode.extensions.getExtension(extensionId)?.isActive, true);
   });
+
+  // Creusot >= 0.7 output: the module name comes from the file path under verif/<crate>_<kind>/,
+  // the impl subject from the comment after the header.
+  for (const [file, title] of [
+    ["verif/fixture_rlib/f.coma", "f::M"],
+    ["verif/fixture_rlib/impl_Clone_for_S/clone.coma", "impl{<S as std::clone::Clone>}::clone::M"],
+  ]) {
+    test(`coma file: code lens with the demangled name of ${file}`, async () => {
+      const uri = fixtureUri(file);
+      const doc = await vscode.workspace.openTextDocument(uri);
+      await vscode.window.showTextDocument(doc);
+      assert.strictEqual(doc.languageId, "coma");
+
+      const lenses = await poll(() =>
+        vscode.commands.executeCommand<vscode.CodeLens[]>("vscode.executeCodeLensProvider", uri),
+      );
+      assert.deepStrictEqual(
+        lenses.map((lens) => [lens.command?.title, lens.command?.command]),
+        [[title, "creusot.peekLocations"]],
+      );
+    });
+  }
 
   test("coma file: source locations are document links", async () => {
     const uri = fixtureUri("verif/fixture_rlib/f.coma");

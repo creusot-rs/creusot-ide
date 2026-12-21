@@ -491,19 +491,21 @@ let add_coma_file' ~primary uri file =
 (* If we have both a lib and a binary crate with the same name,
    we want to link to the lib. *)
 let is_primary ~target_dir root_crate crate_type file =
-  let only_crate crate =
+  let has_homonym () =
     let topdirs = Sys.readdir target_dir in
     let is_homonym dir =
       try
         let crate', crate_type' = split_last '_' dir in
-        crate = crate' && crate_type <> crate_type'
+        root_crate = crate' && crate_type <> crate_type'
       with Not_found -> false in
     List.exists is_homonym (Array.to_list topdirs)
   in
-  try
-    let crate, _ = split_first '/' file in
-    crate = root_crate && (crate_type = "rlib" || (crate_type = "bin" && only_crate crate))
-  with Not_found -> false
+  (* Before Creusot 0.7, paths under [verif/<crate>_<kind>] started with the crate name again. *)
+  let legacy_layout = String.starts_with ~prefix:"M_" (Filename.basename file) in
+  let same_crate =
+    not legacy_layout ||
+    (try fst (split_first '/' file) = root_crate with Not_found -> false) in
+  same_crate && (crate_type = "rlib" || (crate_type = "bin" && not (has_homonym ())))
 
 let add_coma_file src =
   try

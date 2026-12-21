@@ -45,17 +45,49 @@ and demangle_namespace = parse
 
     let demangle_ident s = try Some (demangle_ident0 (Lexing.from_string s)) with _ -> None
 
-    let demangle_path path =
-        let path = Filename.chop_extension path in
-        let path = String.split_on_char '/' path in
+    (* Split on "__". *)
+    let split_double_underscore s =
+        let rec go acc start i =
+            if i + 1 >= String.length s then List.rev (String.sub s start (String.length s - start) :: acc)
+            else if s.[i] = '_' && s.[i + 1] = '_' then go (String.sub s start (i - start) :: acc) (i + 2) (i + 2)
+            else go acc start (i + 1) in
+        go [] 0 0
+
+    (* Legacy layout (Creusot < 0.7): [<crate>/<mod>/qyi<hash>/M_<item>.coma],
+       mangled like Why3 identifiers ([qyi], [qyClosure], [qy<code>z] escapes). *)
+    let demangle_legacy_path dirs last =
         let demangle_segment s = fst (demangle_segment_ (Buffer.create 16) (Lexing.from_string s)) in
+        let namespace, last = Util.split_first '_' last in
+        List.map demangle_segment (dirs @ [last]) @ [Other namespace]
+
+    (* Creusot >= 0.7 layout ([creusot/src/naming.rs]): [<mod>/.../<item>.coma], relative to
+       [verif/<crate>_<kind>], one segment per item in the module path, without the crate name.
+       Impls are named [impl_<Ty>] or [impl_<Trait>_for_<Ty>] (stringified, lossy); the impl subject
+       comes from the comment at the top of the file. Segments never contain "__", which separates
+       suffixes such as [__refines] in the file name. The Coma module is [M_<segments>]. *)
+    let demangle_current_path dirs last =
+        let segs = dirs @ split_double_underscore last in
+        if List.mem "" segs then failwith "demangle_path: empty segment";
+        (* The innermost impl_ segment that is not the item itself (an impl has its own module only
+           with a suffix, as in impl_Tr_for_T__refines) *)
+        let n = List.length segs in
+        let impl_index =
+            List.fold_left (fun (i, found) s ->
+                (i + 1, if i < n - 1 && String.starts_with ~prefix:"impl_" s then Some i else found))
+                (0, None) segs
+            |> snd in
+        List.mapi (fun i s -> if Some i = impl_index then Impl s else Other s) segs @ [Other "M"]
+
+    let demangle_path path =
         try
-            Some (match List.rev path with
+            let path = Filename.chop_extension path in
+            match List.rev (String.split_on_char '/' path) with
             | last :: rest ->
-                let namespace, last = Util.split_first '_' last in
-                let segs = List.map demangle_segment (last :: rest) in
-                List.rev (Other namespace :: segs)
-            | [] -> [])
+                let dirs = List.rev rest in
+                Some (if String.starts_with ~prefix:"M_" last
+                    then demangle_legacy_path dirs last
+                    else demangle_current_path dirs last)
+            | [] -> None
         with _ -> None
 
     let demangled_def_id ?impl d =

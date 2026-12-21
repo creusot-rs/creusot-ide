@@ -98,19 +98,64 @@ let%expect_test "demangle_ident" =
     M_qyx: None
     |}]
 
-let%expect_test "demangle_path" =
-  let show s =
-    match Creusot_demangler.demangle_path s with
-    | r -> print_demangled s r
-    | exception Invalid_argument msg -> Format.printf "%s: Invalid_argument %s@." s msg in
+let%expect_test "demangle_path: Creusot >= 0.7 layout" =
+  let show s = print_demangled s (Creusot_demangler.demangle_path s) in
+  (* Paths relative to verif/<crate>_<kind>, see creusot/src/naming.rs *)
+  show "add_one.coma";
+  show "f.coma";
+  show "clause/impl_Clause/calc_lbd.coma";
+  show "impl_Debug_for_E/fmt.coma";
+  show "ptr/impl_DisjointOrEqual_T/right_mut_ghost.coma";
+  show "assignments/impl_Assignments_0/new.coma";
+  show "lit/impl_PartialEq_for_Lit__refines.coma";
+  show "impl_helpers/impl_S/f.coma";  (* only the innermost impl_ segment is the impl *)
+  show "impl_like_name.coma";         (* an item whose name starts with impl_ *)
+  show "trait_Tr/default_method.coma";
+  show "noext";
+  show "a//b.coma";
+  [%expect {|
+    add_one.coma: ::add_one::M
+    f.coma: ::f::M
+    clause/impl_Clause/calc_lbd.coma: ::clause::impl{impl_Clause}::calc_lbd::M
+    impl_Debug_for_E/fmt.coma: ::impl{impl_Debug_for_E}::fmt::M
+    ptr/impl_DisjointOrEqual_T/right_mut_ghost.coma: ::ptr::impl{impl_DisjointOrEqual_T}::right_mut_ghost::M
+    assignments/impl_Assignments_0/new.coma: ::assignments::impl{impl_Assignments_0}::new::M
+    lit/impl_PartialEq_for_Lit__refines.coma: ::lit::impl{impl_PartialEq_for_Lit}::refines::M
+    impl_helpers/impl_S/f.coma: ::impl_helpers::impl{impl_S}::f::M
+    impl_like_name.coma: ::impl_like_name::M
+    trait_Tr/default_method.coma: ::trait_Tr::default_method::M
+    noext: None
+    a//b.coma: None
+    |}]
+
+let%expect_test "demangle_path: legacy layout" =
+  let show s = print_demangled s (Creusot_demangler.demangle_path s) in
   show "m/M_f.coma";
   show "a/qyi3/M_g.coma";
-  (* BUG: should be None; [Filename.chop_extension] is outside the [try]. *)
-  show "noext";
+  show "CreuSAT/clause/qyi10025808759940095806/M_clone__refines.coma";
   [%expect {|
     m/M_f.coma: ::m::f::M
     a/qyi3/M_g.coma: ::a::impl{3}::g::M
-    noext: Invalid_argument Filename.chop_extension
+    CreuSAT/clause/qyi10025808759940095806/M_clone__refines.coma: ::CreuSAT::clause::impl{10025808759940095806}::clone::M
+    |}]
+
+let%expect_test "coma file in verif/: impl subject from the header comment" =
+  let open Hacky_coma_parser in
+  let show file contents =
+    let state = new_state () in
+    let uri = DocumentUri.of_path ("/r/verif/c_rlib/" ^ file) in
+    top_coma uri file None state (Lexing.from_string contents);
+    match state.State.modules with
+    | [] -> Printf.printf "%s: no module\n" file
+    | ms -> List.iter (fun m -> Printf.printf "%s: %s\n" file (Rust_syntax.string_of_def_path m.demangled)) ms in
+  show "impl_Debug_for_E/fmt.coma" "(* #\"/r/src/lib.rs\" 4 9 4 14 *)\n\n(* <E as std::fmt::Debug> *)\n";
+  show "ptr/impl_DisjointOrEqual_T/right_mut_ghost.coma"
+    "(* #\"/r/src/ptr/mod.rs\" 343 4 343 60 *)\n\n(* ptr::DisjointOrEqual<'a, T> *)\n";
+  show "add_one.coma" "(* #\"/r/src/lib.rs\" 5 0 5 29 *)\n\nlet%span slib = \"/r/src/lib.rs\" 6 8 6 9\n";
+  [%expect {|
+    impl_Debug_for_E/fmt.coma: impl{<E as std::fmt::Debug>}::fmt::M
+    ptr/impl_DisjointOrEqual_T/right_mut_ghost.coma: ptr::impl{ptr::DisjointOrEqual<'a, T>}::right_mut_ghost::M
+    add_one.coma: add_one::M
     |}]
 
 (* Rust_syntax *)
@@ -225,12 +270,10 @@ module M_qyi3__h (* Vec<T> *)
 module M_qyi4__k (* <Vec<T> as Tr> *)
 module notmangled
 |coma};
-  (* BUG: M_qyi2__g is missing. With a plain path before [as], the parser commits to
-     [qualified_path_type] (<T as Tr>::X, see the shift/reduce conflicts in rust_parser.mly),
-     fails at EOF, and impl modules without an impl subject are dropped.
-     Note: [parse_coma_string] numbers lines from 1, unlike [Creusot_manager] which starts at 0. *)
+  (* Note: [parse_coma_string] numbers lines from 1, unlike [Creusot_manager] which starts at 0. *)
   [%expect {|
     module M_f = f::M at 1:7-1:10 -> /src/lib.rs#2:4-2:9
+    module M_qyi2__g = impl{<T as Tr>}::g::M at 4:7-4:16 -> /src/lib.rs#7:0-9:1
     module M_qyi3__h = impl{Vec<T>}::h::M at 5:7-5:16
     module M_qyi4__k = impl{<Vec<T> as Tr>}::k::M at 6:7-6:16
     link 1:11-1:35 -> /src/lib.rs#2:4-2:9
