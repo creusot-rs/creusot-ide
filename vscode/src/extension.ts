@@ -1,4 +1,4 @@
-import { workspace, ExtensionContext, Range, Uri, window } from "vscode";
+import { workspace, ExtensionContext, Uri, window } from "vscode";
 import * as vscode from "vscode";
 import child_process from "child_process";
 import process, { env } from "process";
@@ -47,7 +47,7 @@ function getLspPath(): string {
   return lspPath === "" ? getDefaultLSPPath() : lspPath;
 }
 
-function getServerExecutable(context: ExtensionContext): Executable {
+function getServerExecutable(): Executable {
   const exe: Executable = { command: getLspPath() };
   if (creusotDebug()) {
     exe.args = ["--debug"];
@@ -117,7 +117,7 @@ function startServer(context: ExtensionContext): { client: LanguageClient, start
     documentSelector: languages,
     synchronize: {},
   };
-  const client = new LanguageClient("creusot-ide", "Creusot IDE", getServerExecutable(context), clientOptions);
+  const client = new LanguageClient("creusot-ide", "Creusot IDE", getServerExecutable(), clientOptions);
 
   const statusItem = window.createStatusBarItem(vscode.StatusBarAlignment.Left);
   statusItem.text = "$(warning) Creusot IDE";
@@ -133,7 +133,6 @@ function startServer(context: ExtensionContext): { client: LanguageClient, start
 
   // Failures are reported in the status bar only, unless `explicit` (the user
   // asked to (re)start the server), in which case they also get an error notification.
-  let startFailed = false;
   const notifyFailure = (message: string) => {
     window.showErrorMessage(message, "Go to output").then((choice) => {
       if (choice !== undefined) {
@@ -179,7 +178,7 @@ const mkPosition = (raw: RawPosition) => new vscode.Position(raw.line, raw.chara
 const mkRange = (raw: RawRange) => new vscode.Range(mkPosition(raw.start), mkPosition(raw.end))
 const mkLocation = (raw: RawLocation) => new vscode.Location(Uri.parse(raw.uri), mkRange(raw.range))
 
-function registerCommand(context: ExtensionContext, name: string, cmd: (...args: any[]) => any) {
+function registerCommand(context: ExtensionContext, name: string, cmd: Parameters<typeof vscode.commands.registerCommand>[1]) {
   const disposable = vscode.commands.registerCommand(name, cmd)
   context.subscriptions.push(disposable)
 }
@@ -196,7 +195,7 @@ async function createTests(client: LanguageClient) {
 
   function addTestItems(rawUri: string, items: RawItem[]) {
     console.log("addTestItems", rawUri, items);
-    let uri = Uri.parse(rawUri);
+    const uri = Uri.parse(rawUri);
     const fileItem = controller.createTestItem(uri.toString(), uri.fsPath, uri);
     controller.items.add(fileItem);
     for (const item of items) {
@@ -218,7 +217,7 @@ async function createTests(client: LanguageClient) {
     if (request.include) {
       requests = request.include
     } else {
-      let tmp: vscode.TestItem[] = [];
+      const tmp: vscode.TestItem[] = [];
       for (const i of controller.items) {
         tmp.push(i[1]);
       }
@@ -251,8 +250,8 @@ async function createTests(client: LanguageClient) {
     }
     run.end();
   }
-  const runProfile = controller.createRunProfile("Run", vscode.TestRunProfileKind.Run, runHandler);
-  async function debugHandler(request: vscode.TestRunRequest, cancellation: vscode.CancellationToken) {
+  controller.createRunProfile("Run", vscode.TestRunProfileKind.Run, runHandler);
+  async function debugHandler(request: vscode.TestRunRequest) {
     const rootPath = vscode.workspace.rootPath;
     if (rootPath === undefined) {
       vscode.window.showErrorMessage("Could not debug tests: no root path found");
@@ -263,10 +262,10 @@ async function createTests(client: LanguageClient) {
     const run = controller.createTestRun(request, "Launch IDE", false);
     run.started(test0);
     process.chdir(rootPath);
-    const output = cargoCreusot(creusotVersionAtLeast(0, 12, 0) ? ["creusot", test0.id, "-i"] : ["creusot", "prove", test0.id, "-i"]);
+    cargoCreusot(creusotVersionAtLeast(0, 12, 0) ? ["creusot", test0.id, "-i"] : ["creusot", "prove", test0.id, "-i"]);
     run.end();
   }
-  const debugProfile = controller.createRunProfile("Debug", vscode.TestRunProfileKind.Debug, debugHandler);
+  controller.createRunProfile("Debug", vscode.TestRunProfileKind.Debug, debugHandler);
 }
 
 export function activate(context: ExtensionContext) {
@@ -291,7 +290,7 @@ export function activate(context: ExtensionContext) {
     new vscode.ShellExecution("cargo", creusotVersionAtLeast(0, 12, 0) ? ["creusot"] : ["creusot", "--only=coma"])
   )
   registerCommand(context, "creusot.build", async () => {
-    const exec = await vscode.tasks.executeTask(creusotBuild)
+    await vscode.tasks.executeTask(creusotBuild)
   })
   /* Launch Why3 IDE */
   const why3ide = new vscode.Task(
@@ -306,7 +305,7 @@ export function activate(context: ExtensionContext) {
     new vscode.ShellExecution("cargo", ["creusot", "why3", "ide"])
   )
   registerCommand(context, "creusot.why3ide", async () => {
-    const exec = await vscode.tasks.executeTask(why3ide)
+    await vscode.tasks.executeTask(why3ide)
   })
 
   /* Why3find Prove */
@@ -321,7 +320,7 @@ export function activate(context: ExtensionContext) {
     new vscode.ShellExecution("cargo", creusotVersionAtLeast(0, 12, 0) ? ["creusot"] : ["creusot", "prove"])
   )
   registerCommand(context, "creusot.prove", async () => {
-    const exec = await vscode.tasks.executeTask(creusotProve)
+    await vscode.tasks.executeTask(creusotProve)
   })
 
   const { client, start } = startServer(context);
