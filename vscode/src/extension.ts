@@ -131,8 +131,10 @@ function startServer(context: ExtensionContext): { client: LanguageClient, start
     }
   }));
 
-  // Failures are reported in the status bar only, unless `explicit` (the user
-  // asked to (re)start the server), in which case they also get an error notification.
+  // Failures are reported in the status bar. If the server executable is missing
+  // and `explicit` is set (the user asked to (re)start the server), an error
+  // notification is also shown. If the server fails to start, the failure is only
+  // shown in the status bar.
   const notifyFailure = (message: string) => {
     window.showErrorMessage(message, "Go to output").then((choice) => {
       if (choice !== undefined) {
