@@ -147,20 +147,25 @@
     "watch": "npm run build-base -- --sourcemap --watch",
     "test-compile": "tsc -p ./",
     "lint": "prettier --check . && eslint . --ext .ts,.tsx",
-    "fix": "prettier --write . && eslint . --ext .ts,.tsx --fix"
+    "fix": "prettier --write . && eslint . --ext .ts,.tsx --fix",
+    "build-tests": "esbuild vscode/test/runTest.ts vscode/test/suite/*.ts --outdir=out/test --format=cjs --platform=node --sourcemap",
+    "test": "npm run build && npm run build-tests && node out/test/runTest.js"
   },
   "dependencies": {
     "vscode-languageclient": "^8.0.0"
   },
   "devDependencies": {
+    "@types/mocha": "^10.0.10",
     "@types/node": "^12.12.0",
     "@types/vscode": "^1.65.0",
     "@typescript-eslint/eslint-plugin": "^5.55.0",
     "@typescript-eslint/parser": "^5.55.0",
+    "@vscode/test-electron": "^4.0.0",
     "@vscode/vsce": "^3.7.1",
     "esbuild": "^0.25.1",
     "eslint": "^7.21.0",
     "js-yaml": "^4.1.0",
+    "mocha": "^12.0.3",
     "ovsx": "^0.8.0",
     "prettier": "2.8.4",
     "typescript": "^4.2.2"

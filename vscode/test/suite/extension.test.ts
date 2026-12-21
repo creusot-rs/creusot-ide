@@ -1,0 +1,62 @@
+// End-to-end tests: VS Code -> extension -> creusot-lsp, checked through VS Code's
+// provider commands (what the editor itself calls to render links).
+// The workspace is vscode/test/fixture.
+
+import * as assert from "assert";
+import * as path from "path";
+import * as vscode from "vscode";
+
+const extensionId = "creusot-rs.creusot-ide";
+
+function fixtureUri(file: string): vscode.Uri {
+  const folder = vscode.workspace.workspaceFolders?.[0];
+  assert.ok(folder, "the fixture workspace should be open");
+  return vscode.Uri.joinPath(folder.uri, file);
+}
+
+// Retry until `f` returns a non-empty array: the server may still be starting.
+async function poll<T>(f: () => Thenable<T[] | undefined>, timeoutMs = 30000): Promise<T[]> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const result = await f();
+    if (result && result.length > 0) {
+      return result;
+    }
+    if (Date.now() > deadline) {
+      return result ?? [];
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+}
+
+const fmtRange = (r: vscode.Range) => `${r.start.line}:${r.start.character}-${r.end.line}:${r.end.character}`;
+
+suite("Creusot IDE", () => {
+  suiteSetup(async () => {
+    const extension = vscode.extensions.getExtension(extensionId);
+    assert.ok(extension, `extension ${extensionId} should be installed`);
+    await extension.activate();
+  });
+
+  test("extension is active", () => {
+    assert.strictEqual(vscode.extensions.getExtension(extensionId)?.isActive, true);
+  });
+
+  test("coma file: source locations are document links", async () => {
+    const uri = fixtureUri("verif/fixture_rlib/f.coma");
+    const doc = await vscode.workspace.openTextDocument(uri);
+    await vscode.window.showTextDocument(doc);
+    assert.strictEqual(doc.languageId, "coma");
+
+    const links = await poll(() =>
+      vscode.commands.executeCommand<vscode.DocumentLink[]>("vscode.executeLinkProvider", uri),
+    );
+    const actual = links
+      .map((link) => [fmtRange(link.range), link.target && path.basename(link.target.path)])
+      .sort();
+    assert.deepStrictEqual(actual, [
+      ["0:0-0:28", "lib.rs"], // (* #"src/lib.rs" 1 0 1 23 *)
+      ["2:16-2:36", "lib.rs"], // "src/lib.rs" 2 4 2 5
+    ]);
+  });
+});
