@@ -1,0 +1,43 @@
+name: Nix
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions: read-all
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest  # x86_64-linux
+          - macos-latest   # aarch64-darwin
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout tree
+        uses: actions/checkout@v7
+
+      # Creusot's binary cache provides why3, why3find and the provers.
+      - uses: NixOS/nix-installer-action@v1
+        with:
+          extra-conf: |
+            experimental-features = nix-command flakes
+            extra-substituters = https://cache.creusot.rs/creusot
+            extra-trusted-public-keys = creusot:cAi6flAiJFDgL3gl4Rv1bwrjmvJEsx8uav1suxfAoEk=
+
+      # Fails if npmDepsHash in flake.nix is out of date with package-lock.json.
+      - name: Build VS Code extension
+        run: nix build .#code --print-build-logs
+
+      - name: Build language server
+        run: nix build .#lsp --print-build-logs

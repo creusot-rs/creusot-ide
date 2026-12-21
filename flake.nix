@@ -3,7 +3,7 @@
     nixpkgs.follows = "creusot/nixpkgs";
     flake-parts.follows = "creusot/flake-parts";
 
-    creusot.url = "github:creusot-rs/creusot";
+    creusot.url = "github:creusot-rs/creusot/v0.16.0";
   };
 
   outputs =
@@ -42,7 +42,7 @@
 
               pname = "creusot-ide";
               src = ./.;
-              npmDepsHash = "sha256-8tB57OR3vBLdYk+cXRMwk/tQSDBurgH4uYwzz/j1Ncs=";
+              npmDepsHash = "sha256-Be94lxEDPOa/IOy7dnlcT+8BDMYwCovJwdBlZ8PmXQE=";
 
               buildInputs = with pkgs; [ libsecret ];
               nativeBuildInputs = with pkgs; [ pkg-config ];
@@ -63,7 +63,10 @@
               pname = "creusot-lsp";
               src = ./.;
 
-              nativeBuildInputs = [ pkgs.ocamlPackages.menhir ];
+              nativeBuildInputs = [
+                pkgs.ocamlPackages.menhir
+              ]
+              ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isDarwin [ pkgs.darwin.sigtool ];
               buildInputs =
                 (with pkgs.creusot; [
                   why3
@@ -83,6 +86,7 @@
                   terminal_size
                   toml
                   uri
+                  xdg
                   xmlm
                 ]);
             };
