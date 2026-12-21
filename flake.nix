@@ -76,8 +76,8 @@
                   dune-build-info
                   dune-site
                   jsonm
-                  linol-lwt
                   logs
+                  lsp
                   lwt
                   menhirLib
                   ppx_deriving

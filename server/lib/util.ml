@@ -1,4 +1,4 @@
-open Linol.Lsp.Types
+open Lsp.Types
 
 type source =
   | File of (* file name *) string
@@ -41,23 +41,6 @@ module Lex = struct
     Range.create
       ~start:(Position.create ~line:start.Lexing.pos_lnum ~character:(start.Lexing.pos_cnum - start.Lexing.pos_bol))
       ~end_:(Position.create ~line:stop.Lexing.pos_lnum ~character:(stop.Lexing.pos_cnum - stop.Lexing.pos_bol))
-end
-
-module Async = struct
-  type _ Effect.t += Async : 'a Lwt.t -> 'a Effect.t
-
-  let async (t : 'a Lwt.t) : 'a = Effect.perform (Async t)
-
-  let async_handler (type a) (f : unit -> a) : a Lwt.t =
-    let open Effect.Deep in
-    match_with f () {
-      retc = (fun x -> Lwt.return x);
-      exnc = raise;
-      effc = (fun (type a) (eff : a Effect.t) ->
-        match eff with
-        | Async t -> Some (fun (k : (a, _) continuation) -> Lwt.bind t (continue k))
-        | _ -> None)
-    }
 end
 
 let walk_dir ?(exclude = []) dir =

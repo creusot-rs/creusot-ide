@@ -1,4 +1,4 @@
-open Linol.Lsp.Types
+open Lsp.Types
 open Util
 
 val lookup_demangle : string -> Rust_syntax.def_path option
@@ -55,13 +55,8 @@ val is_orphan : string -> bool
 val initialize : string -> unit
 
 val get_revdep : DocumentUri.t -> DocumentUri.t option
-val add_file : get_proof_info:(proof_file:string -> Proof_info.t option) -> source -> unit
 
-type file_id
+(** Parse and register a Rust, coma, or proof file. Does not compute proof info. *)
+val add_file : source -> unit
 
-val uri_to_file : DocumentUri.t -> file_id option
-val refresh : get_proof_info:(proof_file:string -> Proof_info.t option) -> file_id -> unit
-val get_code_lenses : file_id -> CodeLens.t list
-val get_diagnostics : file_id -> Diagnostic.t list option
-val get_test_items : file_id -> Test_api.test_item list option
-val get_notify_changes : file_id -> DocumentUri.t list
+val get_proof_json_diagnostics : string -> Diagnostic.t list

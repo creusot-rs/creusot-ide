@@ -1,4 +1,4 @@
-open Linol.Lsp.Types
+open Lsp.Types
 open Log
 
 type goal = {
@@ -14,13 +14,17 @@ type t = {
   coma_file_hash: string;
   proof_file_hash: string;
   entity_range: Range.t;
+  rust_snapshot: string;
   unproved_goals: goal list;
 }
 
 let pp_info h info =
   Format.fprintf h "%s: %d goals" info.coma_file (List.length info.unproved_goals)
 
-(* Serialization *)
+(* Serialization. Bump [format_version] when the format or the meaning of a field changes,
+   to invalidate the cache. *)
+
+let format_version = 2
 
 let to_json info =
   let goal_to_json goal =
@@ -29,17 +33,20 @@ let to_json info =
       "unproved_subgoals", `List (List.map Proof_path.qualified_goal_to_json goal.unproved_subgoals);
     ] @ (match goal.range with None -> [] | Some r -> ["range", Range.yojson_of_t r])) in
   `Assoc [
+    "version", `Int format_version;
     "coma_file", `String info.coma_file;
     "proof_file", `String info.proof_file;
     "rust_file", `String info.rust_file;
     "coma_file_hash", `String info.coma_file_hash;
     "proof_file_hash", `String info.proof_file_hash;
     "entity_range", Range.yojson_of_t info.entity_range;
+    "rust_snapshot", `String info.rust_snapshot;
     "unproved_goals", `List (List.map goal_to_json info.unproved_goals);
   ]
 
 let of_json json =
   let open Yojson.Safe.Util in
+  if member "version" json <> `Int format_version then failwith "incompatible proof info version";
   let string field = json |> member field |> to_string in
   let goal_of_json goal = {
     expl = goal |> member "expl" |> to_string;
@@ -52,6 +59,7 @@ let of_json json =
     coma_file_hash = string "coma_file_hash";
     proof_file_hash = string "proof_file_hash";
     entity_range = json |> member "entity_range" |> Range.t_of_yojson;
+    rust_snapshot = string "rust_snapshot";
     unproved_goals = json |> member "unproved_goals" |> to_list |> List.map goal_of_json;
   }
 
@@ -169,7 +177,14 @@ let compute env ~proof_file ~coma_file =
   { coma_file; coma_file_hash = hash_file coma_file;
     proof_file; proof_file_hash = (try hash_file proof_file with _ -> "");
     rust_file; entity_range;
+    rust_snapshot = Snapshot.save ~rust_file ~coma_file;
     unproved_goals = List.rev !goals }
+
+let rebase shift ~rust_snapshot info =
+  { info with
+    rust_snapshot;
+    entity_range = shift info.entity_range;
+    unproved_goals = List.map (fun goal -> { goal with range = Option.map shift goal.range }) info.unproved_goals }
 
 (* LSP views *)
 
@@ -179,17 +194,17 @@ let subgoal_location subgoal =
     ~end_:(Position.create ~line:0 ~character:1) in
   Location.create ~uri:(DocumentUri.t_of_yojson (`String (Proof_path.encode_subgoal subgoal))) ~range:dummy_range
 
-let diagnostics info : Diagnostic.t list =
+let diagnostics ~shift info : Diagnostic.t list =
   info.unproved_goals |> List.map (fun goal ->
-    let range = Option.value ~default:info.entity_range goal.range in
+    let range = shift (Option.value ~default:info.entity_range goal.range) in
     let expl = if goal.expl = "" then "(no description)" else goal.expl in
     let message = `String (Printf.sprintf "Unproved goal: %s" expl) in
     let relatedInformation = goal.unproved_subgoals |> List.map (fun subgoal ->
       DiagnosticRelatedInformation.create ~message:"Show task" ~location:(subgoal_location subgoal)) in
     Diagnostic.create ~source:"Creusot" ~range ~severity:DiagnosticSeverity.Error ~message ~relatedInformation ())
 
-let code_lenses info : CodeLens.t list =
-  let range = info.entity_range in
+let code_lenses ~shift info : CodeLens.t list =
+  let range : Range.t = shift info.entity_range in
   let rust_uri = DocumentUri.(yojson_of_t (of_path info.rust_file)) in
   let start = Position.yojson_of_t range.start in
   let show_tasks =
@@ -211,6 +226,6 @@ let code_lenses info : CodeLens.t list =
     CodeLens.create ~range ~command:goto_coma ();
   ]
 
-let test_item info : Test_api.test_item =
+let test_item ~shift info : Test_api.test_item =
   let label = Util.drop_prefix ~prefix:"M_" Filename.(chop_suffix (basename info.coma_file) ".coma") in
-  { id = info.coma_file; label; range = info.entity_range }
+  { id = info.coma_file; label; range = shift info.entity_range }

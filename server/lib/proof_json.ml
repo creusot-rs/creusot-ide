@@ -1,7 +1,7 @@
 (* Streaming parser for why3find proof files, keeping the source range of every goal
    (for inlay hints and diagnostics in the proof file itself). *)
 
-open Linol.Lsp.Types
+open Lsp.Types
 open Proof_path
 
 exception Bad_json of string

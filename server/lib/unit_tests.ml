@@ -2,7 +2,7 @@
    Rust and Coma parsers, goal paths and proof file handling.
    Run with [dune runtest]; update expectations with [dune promote] after checking them. *)
 
-open Linol.Lsp.Types
+open Lsp.Types
 
 let pp_range h (r : Range.t) =
   Format.fprintf h "%d:%d-%d:%d" r.start.line r.start.character r.end_.line r.end_.character
@@ -452,4 +452,107 @@ let%expect_test "find_rust_crate" =
     my-crate
     None
     None
+    |}]
+
+(* Span_map *)
+
+let show_map ~old_text ~new_text ranges =
+  let map = Span_map.diff ~old_text ~new_text in
+  Span_map.hunks map |> List.iter (fun (os, ol, ns, nl) -> Format.printf "hunk %d+%d -> %d+%d@." os ol ns nl);
+  ranges |> List.iter (fun (l1, c1, l2, c2) ->
+    let r = Range.create ~start:(Position.create ~line:l1 ~character:c1) ~end_:(Position.create ~line:l2 ~character:c2) in
+    Format.printf "%a -> %a@." pp_range r pp_range (Span_map.range map r))
+
+let%expect_test "span map: identical texts" =
+  show_map ~old_text:"a\nb\n" ~new_text:"a\nb\n" [(1, 0, 1, 1)];
+  [%expect {| 1:0-1:1 -> 1:0-1:1 |}]
+
+let%expect_test "span map: inserted lines shift what follows" =
+  (* fn f is moved down by two lines; the range before the insertion stays. *)
+  let old_text = "use x;\nfn f() {\n  body\n}\n" in
+  let new_text = "use x;\n// one\n// two\nfn f() {\n  body\n}\n" in
+  show_map ~old_text ~new_text [(0, 0, 0, 6); (1, 0, 3, 1); (2, 2, 2, 6)];
+  [%expect {|
+    hunk 1+0 -> 1+2
+    0:0-0:6 -> 0:0-0:6
+    1:0-3:1 -> 3:0-5:1
+    2:2-2:6 -> 4:2-4:6
+    |}]
+
+let%expect_test "span map: deleted lines" =
+  let old_text = "a\nb\nc\nd\n" in
+  let new_text = "a\nd\n" in
+  show_map ~old_text ~new_text [(3, 0, 3, 1); (1, 0, 2, 1)];
+  [%expect {|
+    hunk 1+2 -> 1+0
+    3:0-3:1 -> 1:0-1:1
+    1:0-2:1 -> 1:0-1:0
+    |}]
+
+let%expect_test "span map: a range on an edited line covers the new line" =
+  let old_text = "fn f() {\n  assert!(x);\n}\n" in
+  let new_text = "fn f() {\n  assert!(x + 1);\n}\n" in
+  show_map ~old_text ~new_text [(1, 2, 1, 12); (0, 0, 2, 1)];
+  [%expect {|
+    hunk 1+1 -> 1+1
+    1:2-1:12 -> 1:0-2:0
+    0:0-2:1 -> 0:0-2:1
+    |}]
+
+let%expect_test "span map: several hunks" =
+  let old_text = "1\n2\n3\n4\n5\n6\n7\n" in
+  let new_text = "0\n1\n2\n4\n5\nX\n7\n" in
+  show_map ~old_text ~new_text [(0, 0, 0, 1); (3, 0, 3, 1); (5, 0, 5, 1); (6, 0, 6, 1)];
+  [%expect {|
+    hunk 0+0 -> 0+1
+    hunk 2+1 -> 3+0
+    hunk 5+1 -> 5+1
+    0:0-0:1 -> 1:0-1:1
+    3:0-3:1 -> 3:0-3:1
+    5:0-5:1 -> 5:0-6:0
+    6:0-6:1 -> 6:0-6:1
+    |}]
+
+(* Scheduler *)
+
+let%expect_test "scheduler: parallelism limit and dynamic priorities" =
+  let focused = ref "" in
+  let wakers = Hashtbl.create 8 in
+  let running = ref 0 and max_running = ref 0 in
+  let run key =
+    incr running; max_running := max !max_running !running;
+    Printf.printf "start %s\n" key;
+    let p, u = Lwt.wait () in
+    Hashtbl.replace wakers key u;
+    Lwt.map (fun () -> decr running; Printf.printf "done %s\n" key) p in
+  let priority key = if String.starts_with ~prefix:!focused key then 0 else 1 in
+  let s = Scheduler.create ~jobs:2 ~priority ~run in
+  let finish key = Lwt.wakeup (Hashtbl.find wakers key) () in
+  let settle () = Lwt_main.run (Lwt.pause ()) in
+  List.iter (Scheduler.submit s) ["a1"; "a2"; "b1"; "b2"; "c1"];
+  settle ();
+  (* The user focuses on "b" while a1 and a2 run: b1, b2 go next. *)
+  focused := "b";
+  Scheduler.submit s "a1";  (* a1 is running: rerun it after *)
+  finish "a1"; settle ();
+  finish "a2"; settle ();
+  finish "b1"; settle ();
+  finish "b2"; settle ();
+  finish "a1"; settle ();
+  finish "c1"; settle ();
+  Printf.printf "max running: %d, queued: %d, running: %d\n" !max_running (Scheduler.queued s) (Scheduler.running s);
+  [%expect {|
+    start a1
+    start a2
+    done a1
+    start b1
+    done a2
+    start b2
+    done b1
+    start c1
+    done b2
+    start a1
+    done a1
+    done c1
+    max running: 2, queued: 0, running: 0
     |}]

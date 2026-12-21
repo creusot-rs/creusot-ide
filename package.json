@@ -46,6 +46,12 @@
           "type": "boolean",
           "default": false,
           "description": "Enable debug logs"
+        },
+        "creusot.jobs": {
+          "type": "integer",
+          "default": 2,
+          "minimum": 1,
+          "description": "Maximum number of Why3 processes the language server runs at a time to load proofs (takes effect when the server restarts)"
         }
       }
     },

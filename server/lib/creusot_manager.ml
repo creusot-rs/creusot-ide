@@ -1,4 +1,4 @@
-open Linol.Lsp.Types
+open Lsp.Types
 open Hacky_coma_parser
 open Util
 open Log
@@ -212,15 +212,15 @@ let get_coma_links uri =
 
 type rust_doc = {
   module_: string;
-  defns: (Rust_syntax.def_path * string list * Linol.Lsp.Types.Range.t) list;
+  defns: (Rust_syntax.def_path * string list * Lsp.Types.Range.t) list;
 }
 
 let rust_files : (string, rust_doc) Hashtbl.t = Hashtbl.create 16
 
 let span_to_range (start, stop) =
-  Linol.Lsp.Types.Range.create
-    ~start:(Linol.Lsp.Types.Position.create ~line:(start.Lexing.pos_lnum - 1) ~character:(start.Lexing.pos_cnum - start.Lexing.pos_bol))
-    ~end_:(Linol.Lsp.Types.Position.create ~line:(stop.Lexing.pos_lnum - 1) ~character:(stop.Lexing.pos_cnum - stop.Lexing.pos_bol))
+  Lsp.Types.Range.create
+    ~start:(Lsp.Types.Position.create ~line:(start.Lexing.pos_lnum - 1) ~character:(start.Lexing.pos_cnum - start.Lexing.pos_bol))
+    ~end_:(Lsp.Types.Position.create ~line:(stop.Lexing.pos_lnum - 1) ~character:(stop.Lexing.pos_cnum - stop.Lexing.pos_bol))
 
 let rust_lexbuf ~path lexbuf =
   let open Hacky_rs_parser in
@@ -338,15 +338,6 @@ let get_rust_info ~package ~path : RustInfo.t =
       inline_items;
       orphans;
     }
-
-let get_rust_lenses rust_file =
-  Proof_registry.get_lenses ~rust_file
-
-let get_rust_diagnostics rust_file =
-  Proof_registry.get_diagnostics ~rust_file
-
-let get_rust_test_items rust_file =
-  Proof_registry.get_test_items ~rust_file
 
 let guess_crate_dir (file : string) : (string * string * string) option =
   let rec guess acc file =
@@ -567,7 +558,7 @@ let contains_string needle haystack =
     else false
   in go 0
 
-let add_file ~get_proof_info src =
+let add_file src =
   let path = file_name_of_source src in
   if contains_string ".creusot-lsp" path then () else
   match guess_language path with
@@ -581,10 +572,8 @@ let add_file ~get_proof_info src =
       add_coma_file (File coma);
       add_orphan_proof_json (File proof);
       add_rust_file src
-    ) else (
-      Proof_registry.refresh ~get_proof_info ~rust_file:path;
+    ) else
       add_rust_file src
-    )
   | Coma -> add_coma_file src; Proof_registry.add_coma (file_name_of_source src)
   | ProofJson ->
     let rs = Filename.chop_suffix (Proof_files.coma_of_proof_file path) ".coma" ^ ".rs" in
@@ -595,41 +584,3 @@ let add_file ~get_proof_info src =
     ) else
       add_top_proof_json src
   | Unknown -> ()
-
-(* Path tagged with file type *)
-type file_id
-  = Rust of string
-  | Coma of string
-  | ProofJson of string
-
-let uri_to_file uri =
-  let path = DocumentUri.to_path uri in
-  if Filename.check_suffix path ".rs" then Some (Rust path)
-  else if Filename.check_suffix path ".coma" then Some (Coma path)
-  else if Proof_files.is_proof_file path then Some (ProofJson path)
-  else None
-
-let refresh ~get_proof_info = function
-  | Rust rust_file -> Proof_registry.refresh ~get_proof_info ~rust_file
-  | _ -> ()
-
-let get_code_lenses = function
-  | Rust rust_file -> get_rust_lenses rust_file
-  | Coma coma_file -> get_coma_lenses (DocumentUri.of_path coma_file)
-  | ProofJson _ -> []
-
-let get_diagnostics = function
-  | Rust rust_file -> Some (get_rust_diagnostics rust_file)
-  | Coma _ -> None
-  | ProofJson proof_json_file -> Some (get_proof_json_diagnostics proof_json_file)
-
-let get_test_items = function
-  | Rust rust_file -> Some (get_rust_test_items rust_file)
-  | Coma _ | ProofJson _ -> None
-
-let get_notify_changes = function
-  | Rust rust_file -> [DocumentUri.of_path rust_file]
-  | Coma coma_file -> Option.to_list (Option.map DocumentUri.of_path (Proof_files.rust_file_of_coma ~coma_file))
-  | ProofJson proof_json_file ->
-    let coma_file = Proof_files.coma_of_proof_file proof_json_file in
-    Option.to_list (Option.map DocumentUri.of_path (Proof_files.rust_file_of_coma ~coma_file))

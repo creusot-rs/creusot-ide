@@ -3,8 +3,8 @@
  (public_name creusot-lsp)
  (libraries
   dune-build-info
-  linol
-  linol-lwt
+  lsp
+  jsonrpc
   lwt
   why3
   why3find
@@ -13,6 +13,7 @@
   yojson
   jsonm
   lwt.unix
+  unix
   ppx_deriving
   ppx_yojson_conv
   ppx_yojson_conv_lib

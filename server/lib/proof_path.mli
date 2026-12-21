@@ -16,7 +16,7 @@ type 'a with_theory = {
 }
 type 'a goal_info = {
   goal: 'a;
-  goal_range: Linol.Lsp.Types.Range.t;
+  goal_range: Lsp.Types.Range.t;
   is_null: bool;
 }
 type info_goal = goal goal_info

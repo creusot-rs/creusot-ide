@@ -42,6 +42,10 @@ function creusotDebug(): boolean {
   return workspace.getConfiguration("creusot").get("debug") || false
 }
 
+function creusotJobs(): number {
+  return workspace.getConfiguration("creusot").get("jobs") || 2
+}
+
 function getLspPath(): string {
   const lspPath: string = creusotLspPath();
   return lspPath === "" ? getDefaultLSPPath() : lspPath;
@@ -116,8 +120,17 @@ function startServer(context: ExtensionContext): { client: LanguageClient, start
     traceOutputChannel,
     documentSelector: languages,
     synchronize: {},
+    initializationOptions: { jobs: creusotJobs() },
   };
   const client = new LanguageClient("creusot-ide", "Creusot IDE", getServerExecutable(), clientOptions);
+
+  // The server loads the proofs of the focused file first.
+  const sendFocus = (editor: vscode.TextEditor | undefined) => {
+    if (editor !== undefined && editor.document.uri.scheme === "file" && client.isRunning()) {
+      client.sendNotification("creusot/didFocus", { uri: editor.document.uri.toString() });
+    }
+  };
+  context.subscriptions.push(window.onDidChangeActiveTextEditor(sendFocus));
 
   const statusItem = window.createStatusBarItem(vscode.StatusBarAlignment.Left);
   statusItem.text = "$(warning) Creusot IDE";
@@ -128,6 +141,7 @@ function startServer(context: ExtensionContext): { client: LanguageClient, start
   context.subscriptions.push(client.onDidChangeState((e) => {
     if (e.newState === State.Running) {
       statusItem.hide();
+      sendFocus(window.activeTextEditor);
     }
   }));
 

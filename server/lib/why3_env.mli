@@ -6,7 +6,7 @@ val get_env : unit -> Why3find.Project.t
 (** Hack for the test suite: loads [../testdata/why3find.json]. [get_env] must not have been called. *)
 val get_test_env : unit -> Why3find.Project.t
 
-val loc_to_range : Why3.Loc.position -> Linol.Lsp.Types.Range.t
+val loc_to_range : Why3.Loc.position -> Lsp.Types.Range.t
 
 (** {2 Goal trees} *)
 

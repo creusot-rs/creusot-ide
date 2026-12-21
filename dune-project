@@ -11,8 +11,8 @@
   "why3find"
   "dune-build-info"
   "lwt"
-  ("linol" (= 0.11))
-  "linol-lwt"
+  ("lsp" (>= 1.27))
+  ("jsonrpc" (>= 1.27))
   "toml"
   "xmlm"
   "uri"

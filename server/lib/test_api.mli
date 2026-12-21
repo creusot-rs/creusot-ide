@@ -1,4 +1,4 @@
-open Linol.Lsp.Types
+open Lsp.Types
 
 type test_item = {
   id: string;    (* Unique identifier *)

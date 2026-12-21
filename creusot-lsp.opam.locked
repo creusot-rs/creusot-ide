@@ -33,10 +33,10 @@ depends: [
   "ISO8601" {= "0.2.6"}
   "jane-street-headers" {= "v0.17.0"}
   "jsonm" {= "1.0.2"}
+  "jsonrpc" {= "1.27.0"}
   "jst-config" {= "v0.17.0"}
-  "linol" {= "0.11"}
-  "linol-lwt" {= "0.11"}
   "logs" {= "0.10.0"}
+  "lsp" {= "1.27.0"}
   "lwt" {= "5.10.1"}
   "menhir" {= "20260209"}
   "menhirCST" {= "20260209"}

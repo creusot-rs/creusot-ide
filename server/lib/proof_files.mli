@@ -17,7 +17,7 @@ val coma_of_proof_file : string -> string
 
 (** The Rust file and item range recorded in the header of a Creusot-generated coma file.
     Raises [Failure] if the header is missing, [Sys_error] if the file can't be read. *)
-val rust_source_of_coma : string -> string * Linol.Lsp.Types.Range.t
+val rust_source_of_coma : string -> string * Lsp.Types.Range.t
 
 (** Like [rust_source_of_coma], without the range and without exceptions. *)
 val rust_file_of_coma : coma_file:string -> string option
