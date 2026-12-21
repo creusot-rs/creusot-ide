@@ -121,3 +121,22 @@ let%test_unit "proof_info" =
     let open Format in
     fprintf h "\n%a\n" (pp_print_list ~pp_sep:pp_print_newline pp_print_string) xs in
   assert_equal pp_list expected actual
+
+let%expect_test "proof file paths" =
+  let open Why3findUtil in
+  let show p = print_endline (Filename.basename (Filename.dirname p) ^ "/" ^ Filename.basename p) in
+  (* New layout (why3find, Creusot >= 0.16) *)
+  print_endline (coma_of_proof_file "/r/why3find.proofs/verif.crate_rlib.m.f.json");
+  Printf.printf "%b %b %b\n"
+    (is_proof_file "/r/why3find.proofs/verif.a_rlib.f.json")
+    (is_proof_file "/r/verif/a_rlib/f/proof.json")
+    (is_proof_file "/r/verif/a_rlib/f.json");
+  (* Legacy layout: used when <stem>/proof.json exists and the new file does not *)
+  show (proof_file_of_coma "../testdata/sum.coma");
+  print_endline (coma_of_proof_file "/r/verif/a_rlib/f/proof.json");
+  [%expect {|
+    /r/verif/crate_rlib/m/f.coma
+    true true false
+    sum/proof.json
+    /r/verif/a_rlib/f.coma
+    |}]
