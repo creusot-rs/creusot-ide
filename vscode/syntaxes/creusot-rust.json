@@ -1,18 +1,19 @@
 {
     "scopeName": "source.rust.embedded.creusot",
-    "injectionSelector": "L:source.rust -string -comment",
+    "injectionSelector": "L:source.rust -string -comment -source.pearlite",
     "patterns": [
         {
-            "begin": "#\\[",
+            "begin": "#\\[(?!\\s*trigger\\b)",
             "end": "\\]",
             "contentName": "meta.embedded.creusot source.creusot",
             "patterns": [
-                { "match": "\\b(?:logic|trusted|opaque|bitwise_proof|check|erasure|builtin|intrinsic|open_inv_result|creusot::open_inv)\\b",
+                { "match": "\\b(?:logic|trusted|opaque|bitwise_proof|check|erasure|builtin|intrinsic|open_inv_result|creusot::open_inv|unspecified|constant)\\b",
                   "name": "keyword" },
                 { "include": "#check-arguments" },
                 { "include": "#trusted-arguments" },
                 { "include": "#logic-arguments" },
                 { "include": "#erasure-arguments" },
+                { "include": "#constant-arguments" },
                 { "include": "#string" },
                 { "include": "#cfg-attr-creusot" }
             ]
@@ -75,6 +76,7 @@
                     "name": "keyword"
                 },
                 { "include": "#open-arguments" },
+                { "include": "source.pearlite#trigger" },
                 { "include": "#paren" }
             ]
         },
@@ -107,6 +109,22 @@
                 { "include": "#paren" },
                 {
                     "match": "\\b(?:private)\\b",
+                    "name": "keyword"
+                }
+            ]
+        },
+        "constant-arguments": {
+            "begin": "(?<=constant)\\(",
+            "end": "\\)",
+            "beginCaptures": {
+                "0": { "name": "punctuation.section.parens.begin" }
+            },
+            "endCaptures": {
+                "0": { "name": "punctuation.section.parens.end" }
+            },
+            "patterns": [
+                {
+                    "match": "\\b(?:eval)\\b",
                     "name": "keyword"
                 }
             ]
@@ -149,7 +167,7 @@
             "name": "string.quoted.double"
         },
         "contract": {
-            "begin": "\\b(invariant|requires|ensures|variant)\\s*\\(",
+            "begin": "\\b(invariant|requires|ensures|variant|maintains|logic_alias|prophetic_alias)\\s*\\(",
             "end": "\\)",
             "contentName": "meta.embedded.block.pearlite source.pearlite",
             "beginCaptures": {
@@ -163,12 +181,13 @@
             "begin": "cfg_attr\\s*\\(\\s*creusot\\s*,",
             "end": "\\)",
             "patterns": [
-                { "match": "\\b(?:logic|trusted|opaque|bitwise_proof|check|erasure|builtin|intrinsic|open_inv_result|creusot::open_inv)\\b",
+                { "match": "\\b(?:logic|trusted|opaque|bitwise_proof|check|erasure|builtin|intrinsic|open_inv_result|creusot::open_inv|unspecified|constant)\\b",
                   "name": "keyword" },
                 { "include": "#check-arguments" },
                 { "include": "#trusted-arguments" },
                 { "include": "#logic-arguments" },
                 { "include": "#erasure-arguments" },
+                { "include": "#constant-arguments" },
                 { "include": "#contract" }
             ]
         }
