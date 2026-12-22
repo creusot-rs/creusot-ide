@@ -14,6 +14,8 @@
                 { "include": "#mut" },
                 { "include": "#constructor"},
                 { "include": "#quantifier" },
+                { "include": "#quantifier-closure" },
+                { "include": "#trigger" },
                 { "include": "#braces" },
                 { "include": "#parentheses" },
                 { "include": "#brackets" },
@@ -55,6 +57,28 @@
             "patterns": [
                 { "include": "#type" },
                 { "include": "#identifier" }
+            ]
+        },
+        "quantifier-closure": {
+            "match": "\\b(?:forall|exists)\\b(?=\\s*\\()",
+            "name": "keyword.control"
+        },
+        "trigger": {
+            "begin": "(#)\\s*(\\[)\\s*(trigger)\\s*(\\()",
+            "end": "(\\))\\s*(\\])",
+            "contentName": "meta.embedded.trigger.pearlite source.pearlite",
+            "beginCaptures": {
+                "1": { "name": "punctuation.definition.attribute.rust" },
+                "2": { "name": "punctuation.brackets.attribute.rust" },
+                "3": { "name": "keyword" },
+                "4": { "name": "punctuation.brackets.round.rust" }
+            },
+            "endCaptures": {
+                "1": { "name": "punctuation.brackets.round.rust" },
+                "2": { "name": "punctuation.brackets.attribute.rust" }
+            },
+            "patterns": [
+                { "include": "#expr" }
             ]
         },
         "braces": {
@@ -167,7 +191,7 @@
             "name": "constant.numeric"
         },
         "char": {
-            "match": "'(?:[^'\\\\\n\r\t]|\\\\['\"nrt\\0]|\\\\x[0-7][0-9a-fA-F]|\\\\u\\{(?:[0-9a-fA-F]_*){,6}\\})'",
+            "match": "'(?:[^'\\\\\n\r\t]|\\\\['\"nrt0\\\\]|\\\\x[0-7][0-9a-fA-F]|\\\\u\\{(?:[0-9a-fA-F]_*){0,6}\\})'",
             "name": "string.quoted.single.pearlite"
         },
         "line-comments": {
