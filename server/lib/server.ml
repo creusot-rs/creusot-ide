@@ -55,7 +55,7 @@ let current_text t path =
 
 (* Ranges in the Rust file of [info]: from the snapshot to the current text. *)
 let shift t (info : Proof_info.t) : Range.t -> Range.t =
-  match Snapshot.load info.rust_snapshot with
+  match Snapshot.load ~rust_file:info.rust_file info.rust_snapshot with
   | None -> Fun.id
   | Some old_text ->
     match current_text t info.rust_file with
@@ -70,20 +70,18 @@ let shift t (info : Proof_info.t) : Range.t -> Range.t =
           map in
       Span_map.range map
 
-(* After a save: make the saved text the snapshot of the Rust file, moving the ranges of its
-   proof info to it, in memory and in the cache. Ranges then stay relative to the last saved
-   version, across restarts. *)
+(* The file on disk changed (saved): recompute the patches of the snapshots of the Rust file
+   against it. *)
 let rebase t rust_file =
   match current_text t rust_file with
   | None -> ()
-  | Some text ->
-    let hash = lazy (Snapshot.save_text text) in
-    Proof_registry.update_infos ~rust_file (fun info ->
-      if info.rust_snapshot = "" || info.rust_snapshot = Lazy.force hash then info
-      else
-        let info = Proof_info.rebase (shift t info) ~rust_snapshot:(Lazy.force hash) info in
-        Proof_cache.store info;
-        info)
+  | Some disk_text ->
+    let hashes = List.filter_map (fun (info : Proof_info.t) ->
+      if info.rust_snapshot = "" then None else Some info.rust_snapshot) (Proof_registry.infos ~rust_file) in
+    Snapshot.rebase ~rust_file ~disk_text hashes
+
+(* Snapshots are patches against the file on disk: load them before it changes. *)
+let preload (info : Proof_info.t) = ignore (Snapshot.load ~rust_file:info.rust_file info.rust_snapshot)
 
 let rust_views t ~rust_file f =
   List.concat_map (fun info -> f ~shift:(shift t info) info) (Proof_registry.infos ~rust_file)
@@ -131,6 +129,7 @@ let run_job t coma_file =
     (* A build rewrites coma and proof files, often with the same contents. *)
     | Some info when Proof_info.up_to_date info -> Lwt.return_some info
     | _ -> Proof_cache.get ~proof_file:(Proof_files.proof_file_of_coma coma_file) in
+  Option.iter preload info;
   if Proof_registry.set_info ~coma_file stamp info then
     Option.iter (mark_dirty t ~lenses:true) (Proof_registry.rust_file_of_coma coma_file)
 

@@ -556,3 +556,56 @@ let%expect_test "scheduler: parallelism limit and dynamic priorities" =
     done c1
     max running: 2, queued: 0, running: 0
     |}]
+
+(* Snapshot *)
+
+let%expect_test "snapshot patches round-trip" =
+  let check snapshot disk =
+    let patch = Snapshot.patch ~snapshot ~disk in
+    Printf.printf "%d hunks, %d lines stored, round-trip: %b\n" (List.length patch)
+      (List.fold_left (fun n (_, _, lines) -> n + List.length lines) 0 patch)
+      (Snapshot.apply ~disk patch = snapshot) in
+  check "a\nb\nc\n" "a\nb\nc\n";
+  check "a\nb\nc\n" "x\na\nb\nc\n";
+  check "a\nb\nc\nd" "a\nB\nc\n";
+  check "" "a\n";
+  check "a\n" "";
+  [%expect {|
+    0 hunks, 0 lines stored, round-trip: true
+    1 hunks, 0 lines stored, round-trip: true
+    2 hunks, 2 lines stored, round-trip: true
+    1 hunks, 0 lines stored, round-trip: true
+    1 hunks, 1 lines stored, round-trip: true
+    |}]
+
+let%expect_test "snapshot: stored as a patch against the file on disk" =
+  let dir = Filename.temp_dir "creusot_snapshot" "" in
+  let cwd = Sys.getcwd () in
+  Sys.chdir dir;
+  let write file text = Out_channel.with_open_bin file (fun oc -> output_string oc text) in
+  let record hash =
+    let file = Filename.concat "target/.creusot-lsp/snapshots" (hash ^ ".json") in
+    if Sys.file_exists file then In_channel.with_open_bin file In_channel.input_all else "(none)" in
+  let v1 = "fn f() {}\nfn g() {}\n" and v2 = "// new\nfn f() {}\nfn g() {}\n" in
+  write "lib.rs" v1;
+  Unix.sleepf 0.01;
+  write "f.coma" "";
+  let hash = Snapshot.save ~rust_file:"lib.rs" ~coma_file:"f.coma" in
+  Printf.printf "stored: %s; loaded: %b\n" (record hash) (Snapshot.load ~rust_file:"lib.rs" hash = Some v1);
+  (* Saved in the editor: the patch is computed against the new file. *)
+  write "lib.rs" v2;
+  Snapshot.rebase ~rust_file:"lib.rs" ~disk_text:v2 [hash];
+  print_endline (record hash);
+  (* Saved back: nothing to store. *)
+  write "lib.rs" v1;
+  Snapshot.rebase ~rust_file:"lib.rs" ~disk_text:v1 [hash];
+  print_endline (record hash);
+  (* A Rust file newer than the coma file is not a snapshot. *)
+  Printf.printf "newer: %S\n" (Snapshot.save ~rust_file:"lib.rs" ~coma_file:"f.coma");
+  Sys.chdir cwd;
+  [%expect {|
+    stored: (none); loaded: true
+    {"base":"3e28d084f8c2aa8eda041fa14fe49f5de8b37506d5b97c677b5d8ad4299b444c","patch":[{"start":0,"length":1,"lines":[]}]}
+    (none)
+    newer: ""
+    |}]

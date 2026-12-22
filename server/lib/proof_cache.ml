@@ -47,10 +47,6 @@ let write_info output info =
   Proof_info.to_file tmp info;
   Sys.rename tmp output
 
-let store (info : Proof_info.t) =
-  try write_info (info_path ~proof_file:info.proof_file) info
-  with e -> Log.error "store proof info for %s: %s" info.coma_file (Printexc.to_string e)
-
 let show_task goal =
   Lwt.catch (fun () -> Lwt.map snd (exec_self ["showtask"; goal]))
     (fun e -> Lwt.return (Printexc.to_string e))
@@ -58,8 +54,10 @@ let show_task goal =
 let main_why3 proof_file =
   let coma_file = Proof_files.coma_of_proof_file proof_file in
   if Sys.file_exists coma_file then (
-    let info = Proof_info.compute (Why3_env.get_env ()) ~proof_file ~coma_file in
-    write_info (info_path ~proof_file) info)
+    let output = info_path ~proof_file in
+    let previous = try Some (Proof_info.of_file output) with _ -> None in
+    let info = Proof_info.compute ?previous (Why3_env.get_env ()) ~proof_file ~coma_file in
+    write_info output info)
 
 let main_show_task req =
   let output = match Proof_path.decode_subgoal req with

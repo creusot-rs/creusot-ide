@@ -25,9 +25,6 @@ val is_stale : coma_file:string -> bool
     changed. *)
 val set_info : coma_file:string -> stamp -> Proof_info.t option -> bool
 
-(** Replace the proof info of the coma files of a Rust file (keeping their stamps). *)
-val update_infos : rust_file:string -> (Proof_info.t -> Proof_info.t) -> unit
-
 (** The latest info of a coma file, whether it is stale or not. *)
 val info : coma_file:string -> Proof_info.t option
 

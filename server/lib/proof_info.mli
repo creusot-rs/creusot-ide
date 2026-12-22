@@ -31,8 +31,9 @@ type t = {
 }
 
 (** Raises if the coma file can't be read or loaded. Errors in the proof file are logged.
-    Saves a {!Snapshot} of the Rust file. *)
-val compute : Why3find.Project.t -> proof_file:string -> coma_file:string -> t
+    Records a {!Snapshot} of the Rust file, or reuses the snapshot of [previous] (the info
+    computed before) if the coma file has not changed since. *)
+val compute : ?previous:t -> Why3find.Project.t -> proof_file:string -> coma_file:string -> t
 
 val pp_info : Format.formatter -> t -> unit
 val to_file : string -> t -> unit
@@ -42,10 +43,6 @@ val of_file : string -> t
 
 (** Whether the coma and proof files are unchanged since [t] was computed. *)
 val up_to_date : t -> bool
-
-(** [rebase shift ~rust_snapshot info]: map the Rust ranges of [info] with [shift], to make
-    them relative to the snapshot [rust_snapshot]. *)
-val rebase : (Range.t -> Range.t) -> rust_snapshot:string -> t -> t
 
 (** {2 LSP views} (for the Rust file)
 

@@ -24,7 +24,7 @@ let pp_info h info =
 (* Serialization. Bump [format_version] when the format or the meaning of a field changes,
    to invalidate the cache. *)
 
-let format_version = 2
+let format_version = 3
 
 let to_json info =
   let goal_to_json goal =
@@ -164,7 +164,7 @@ let goals_from_proofs ~coma_file emit (theories : Why3_env.theory list) json =
             | [] -> ()
             | subgoals -> emit (unproved_goal child subgoals))))
 
-let compute env ~proof_file ~coma_file =
+let compute ?previous env ~proof_file ~coma_file =
   let rust_file, entity_range = Proof_files.rust_source_of_coma coma_file in
   let theories = Why3_env.session env coma_file in
   (* On error, keep the goals found so far. *)
@@ -174,17 +174,14 @@ let compute env ~proof_file ~coma_file =
     | exception Sys_error _ -> goals_without_proofs ~coma_file emit theories
     | json -> goals_from_proofs ~coma_file emit theories json
   with _ -> Log.error "get_proof_info failed for %s" coma_file);
-  { coma_file; coma_file_hash = hash_file coma_file;
+  let coma_file_hash = hash_file coma_file in
+  let rust_snapshot = match Snapshot.save ~rust_file ~coma_file, previous with
+    | "", Some p when p.coma_file_hash = coma_file_hash && p.rust_file = rust_file -> p.rust_snapshot
+    | hash, _ -> hash in
+  { coma_file; coma_file_hash;
     proof_file; proof_file_hash = (try hash_file proof_file with _ -> "");
-    rust_file; entity_range;
-    rust_snapshot = Snapshot.save ~rust_file ~coma_file;
+    rust_file; entity_range; rust_snapshot;
     unproved_goals = List.rev !goals }
-
-let rebase shift ~rust_snapshot info =
-  { info with
-    rust_snapshot;
-    entity_range = shift info.entity_range;
-    unproved_goals = List.map (fun goal -> { goal with range = Option.map shift goal.range }) info.unproved_goals }
 
 (* LSP views *)
 

@@ -67,11 +67,5 @@ let infos ~rust_file =
     | Some { info = Some info; _ } -> log Debug "Outdated dependency %s for %s" info.coma_file rust_file; None
     | _ -> None)
 
-let update_infos ~rust_file f =
-  coma_files ~rust_file |> List.iter (fun coma_file ->
-    match Hashtbl.find_opt entries coma_file with
-    | Some ({ info = Some info; _ } as entry) when info.Proof_info.rust_file = rust_file ->
-      Hashtbl.replace entries coma_file { entry with info = Some (f info) }
-    | _ -> ())
 
 let info ~coma_file = Option.bind (Hashtbl.find_opt entries coma_file) (fun e -> e.info)

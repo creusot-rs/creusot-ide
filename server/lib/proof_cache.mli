@@ -12,9 +12,6 @@ val cached : proof_file:string -> Proof_info.t option
     (logged). *)
 val get : proof_file:string -> Proof_info.t option Lwt.t
 
-(** Overwrite the cached proof info (e.g., after {!Proof_info.rebase}). *)
-val store : Proof_info.t -> unit
-
 (** The sequent of a goal (encoded with {!Proof_path.encode_subgoal}), from a child process. *)
 val show_task : string -> string Lwt.t
 
